@@ -47,12 +47,14 @@ export function buildNavigation(config: AdminConfig, tree: ContentTree, searchIn
       }),
     ];
   };
-  const groups: NavGroup[] = config.navStructure.map(section => ({
-    label: section.label,
-    entries: section.items.flatMap(item => item.dynamic && config.dynamicCollections[item.dynamic]
+  const groups: NavGroup[] = config.navStructure.map(section => {
+    const entries = section.items.flatMap(item => item.dynamic && config.dynamicCollections[item.dynamic]
       ? dynamicEntries(item.dynamic, item.sub, item.exclude)
-      : item.key ? [{ key: item.key, label: config.pageLabels[item.key] || humanize(item.key.split('/').pop() || item.key), sub: item.sub }] : []),
-  }));
+      : item.key ? [{ key: item.key, label: config.pageLabels[item.key] || humanize(item.key.split('/').pop() || item.key), sub: item.sub }] : []);
+    // Opt-in: a section mounting two growing collections would otherwise
+    // put the second "+ New" below every entry of the first.
+    return { label: section.label, entries: section.newLinksFirst ? [...entries.filter(entry => entry.isNew), ...entries.filter(entry => !entry.isNew)] : entries };
+  });
   const orphans = Object.entries(tree).flatMap(([collection, slugs]) => config.dynamicCollections[collection] ? [] : slugs.map(slug => `${collection}/${slug}`)).filter(key => !known.has(key));
   if (orphans.length) groups.push({ label: 'Other', entries: orphans.map(key => ({ key, label: config.pageLabels[key] || humanize(key.split('/').pop() || key) })) });
   for (const [collection, dynamic] of Object.entries(config.dynamicCollections)) {

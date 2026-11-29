@@ -27,6 +27,19 @@ describe('buildNavigation', () => {
     expect(groups[0].entries[2]).toMatchObject({ sub: true, collection: 'projects' });
   });
 
+  it('lifts every create link to the top of a newLinksFirst section', () => {
+    const twoCollections: AdminConfig = {
+      ...config,
+      navStructure: [{ label: 'Talks', newLinksFirst: true, items: [{ dynamic: 'groups' }, { dynamic: 'projects' }] }],
+      dynamicCollections: { groups: { label: 'Group', titleField: 'title' }, projects: { label: 'Project', titleField: 'title' } },
+    };
+    const groups = buildNavigation(twoCollections, { groups: ['g1'], projects: ['p1', 'p2'] }, {});
+    expect(groups[0].entries.map(entry => entry.key)).toEqual(['groups/new', 'projects/new', 'groups/g1', 'projects/p1', 'projects/p2']);
+    // Without the flag each create link stays at the top of its own list.
+    const plain = buildNavigation({ ...twoCollections, navStructure: [{ ...twoCollections.navStructure[0], newLinksFirst: false }] }, { groups: ['g1'], projects: ['p1', 'p2'] }, {});
+    expect(plain[0].entries.map(entry => entry.key)).toEqual(['groups/new', 'groups/g1', 'projects/new', 'projects/p1', 'projects/p2']);
+  });
+
   it('keeps unconfigured static content visible under Other', () => {
     const groups = buildNavigation(config, { pages: ['home', 'privacy'], projects: [] }, {});
     expect(groups.find(group => group.label === 'Other')?.entries[0].key).toBe('pages/privacy');

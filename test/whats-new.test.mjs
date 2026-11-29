@@ -66,7 +66,7 @@ test('the admin serves unseen notes and remembers "Got it" per clone', async t =
   const shipped = unseenNotes({ engineVersion: version, workflowText: 'deploy-status', seen: '' });
 
   // A site whose workflow reports deploy status gets the deploy note.
-  const a = boot(4487, 'run: bash .github/deploy-status.sh building\n');
+  const a = boot(4687, 'run: bash .github/deploy-status.sh building\n');
   try {
     const base = await ready(a);
     const config = await (await fetch(`${base}/api/config`)).json();
@@ -84,7 +84,7 @@ test('the admin serves unseen notes and remembers "Got it" per clone', async t =
   // deploy note is not offered at all.
   fs.rmSync(path.join(root, '.git', 'ascend-site-admin', 'whats-new-seen'));
   fs.rmSync(path.join(root, '.github'), { recursive: true });
-  const b = boot(4488);
+  const b = boot(4688);
   try {
     const config = await (await fetch(`${await ready(b)}/api/config`)).json();
     assert.deepEqual(config.whatsNew, shipped.filter(n => !WHATS_NEW.find(w => w.version === n.version)?.requires));

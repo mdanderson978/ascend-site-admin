@@ -53,7 +53,11 @@ export interface FieldConfig {
 }
 
 export interface NavigationItem { key?: string; dynamic?: string; sub?: boolean; exclude?: string[] }
-export interface NavigationSection { label: string; breadcrumb?: boolean; items: NavigationItem[] }
+/** newLinksFirst: lift every "+ New X" link in the section above all of its
+ *  entries, so a section holding two dynamic collections shows both create
+ *  links together at the top instead of the second one below every entry of
+ *  the first. */
+export interface NavigationSection { label: string; breadcrumb?: boolean; newLinksFirst?: boolean; items: NavigationItem[] }
 export interface DynamicCollection { label: string; titleField: string; orderField?: string }
 export interface TaskShortcut { goto: string; field?: string; label: string }
 export interface ImagePreset { w?: number; h?: number; label?: string; maxWidth?: number; maxHeight?: number; fit?: string }

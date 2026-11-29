@@ -37,7 +37,9 @@
  *                   control at that point in the sidebar. `exclude` can keep
  *                   entries that belong under a different configured hub out
  *                   of that mount; unmounted dynamic collections still render
- *                   as their own sections.
+ *                   as their own sections. `newLinksFirst: true` on a group
+ *                   lifts every "+ New" link in it above all its entries
+ *                   (for a group mounting two growing collections).
  *   dynamicCollections   optional; collections the client can add/delete
  *                   entries in from the admin UI, keyed by collection name:
  *                     { <collection>: { fields, titleField, label,

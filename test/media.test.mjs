@@ -185,7 +185,7 @@ async function postUpload(base, buffer, imageType = 'hero') {
 test('with media on, an upload gets its AVIF set immediately; phone photos are no longer saved sideways', async t => {
   const root = repo(t);
   // A preset with no fixed height keeps the photo's shape, isolating orientation.
-  const base = await adminWith(t, root, 4493, { media: { avif: true }, imageSizes: { free: { maxWidth: 1200, label: 'any shape' } } });
+  const base = await adminWith(t, root, 4693, { media: { avif: true }, imageSizes: { free: { maxWidth: 1200, label: 'any shape' } } });
   const json = await postUpload(base, await photo(2400, 1600, 40, { orientation: 6 }), 'free');
   assert.equal(json.error, undefined);
   const master = await sharp(fs.readFileSync(path.join(mediaPaths(root).uploads, json.name))).metadata();
@@ -198,7 +198,7 @@ test('with media on, an upload gets its AVIF set immediately; phone photos are n
 
 test('with media off (the default), uploads behave exactly as before and nothing is written to public/media', async t => {
   const root = repo(t);
-  const base = await adminWith(t, root, 4494);
+  const base = await adminWith(t, root, 4694);
   const json = await postUpload(base, await photo(1600, 1000, 80));
   assert.equal(json.error, undefined);
   assert.ok(fs.existsSync(path.join(mediaPaths(root).uploads, json.name)));

@@ -1,5 +1,16 @@
 # Changelog
 
+## 2.23.0 - 2026-11-29
+
+### New: `newLinksFirst` for sidebar sections
+
+A `navStructure` section can set `newLinksFirst: true` to lift every
+"+ New X" link in it above all of its entries. Without it, each dynamic
+collection's "+ New" link sits at the top of that collection's own list, so
+in a section that mounts two growing collections the second link sat below
+every entry of the first (hundreds of rows down). Opt-in; sections without
+the flag are unchanged.
+
 ## 2.22.0 - 2026-11-22
 
 ### New: "What's new" for editors
