@@ -60,7 +60,9 @@ export interface NavigationItem { key?: string; dynamic?: string; sub?: boolean;
 export interface NavigationSection { label: string; breadcrumb?: boolean; newLinksFirst?: boolean; items: NavigationItem[] }
 export interface DynamicCollection { label: string; titleField: string; orderField?: string }
 export interface TaskShortcut { goto: string; field?: string; label: string }
-export interface ImagePreset { w?: number; h?: number; label?: string; maxWidth?: number; maxHeight?: number; fit?: string }
+/** What an upload into this preset becomes; computed by the server (image-presets.mjs) from the same options it resizes with. */
+export interface ImageTarget { width: number; height: number | null; fit: string; crops: boolean }
+export interface ImagePreset { w?: number; h?: number; label?: string; maxWidth?: number; maxHeight?: number; fit?: string; target?: ImageTarget }
 
 export interface ShortcodeField {
   label: string;

@@ -223,6 +223,7 @@ import { loadMenus, saveMenus } from './menus.mjs';
 import { createVariants, pruneMedia } from './media.mjs';
 import { brandJson, defineBrand, isBrandJson } from './elements/brand.mjs';
 import { unseenNotes } from './whats-new.mjs';
+import { checkImagePresets, publicImageSizes, resizeOptions, resolveImageSizes } from './image-presets.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ENGINE_VERSION = JSON.parse(fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')).version;
@@ -237,10 +238,6 @@ const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 // version-restore feature able to bring pruned files back.
 const PRUNE_AGE_MS = 48 * 60 * 60 * 1000;
 
-const DEFAULT_IMAGE_SIZES = {
-  hero:    { w: 1200, h: 600, label: 'at least 1200 x 600 px', maxWidth: 1920 },
-  gallery: { w: 800,  h: 400, label: 'at least 800 x 400 px',  maxWidth: 1200 },
-};
 
 export function startAdmin(config) {
   for (const key of ['root', 'fields', 'siteTitle', 'developerName', 'developerEmail']) {
@@ -319,7 +316,12 @@ export function startAdmin(config) {
   }
   for (const [key, fields] of Object.entries(FIELDS)) validateThumbnailConfig(fields, `fields["${key}"]`);
   for (const [col, d] of Object.entries(DYNAMIC)) validateThumbnailConfig(d.fields, `dynamicCollections.${col}.fields`);
-  const IMAGE_SIZES = { ...DEFAULT_IMAGE_SIZES, ...(config.imageSizes || {}) };
+  // Presets (built-in hero/gallery + the site's imageSizes) and the checks on
+  // them live in image-presets.mjs, shared with verifySite and the UI. A
+  // field naming an undefined preset would be cropped to the gallery preset,
+  // so say so at startup (verifySite fails on it).
+  const IMAGE_SIZES = resolveImageSizes(config);
+  for (const problem of checkImagePresets(config).errors) console.warn(`site-admin: ${problem}`);
   const { siteTitle, developerName, developerEmail } = config;
 
   // adminUi: 'legacy' and /legacy are deprecated (kept working as the
@@ -843,9 +845,6 @@ export function startAdmin(config) {
     return page ? { collection: page.collection, slug: page.slug, path: resolveUrl(config, page.collection, page.slug) } : null;
   }
 
-  function imageSizePreset(type) {
-    return IMAGE_SIZES[type] || IMAGE_SIZES.gallery;
-  }
 
   // Accepts flexible human date input for a `date` field — any of -, /, .
   // or space as the delimiter, in either ISO (YYYY-MM-DD) or Australian
@@ -1170,14 +1169,10 @@ export function startAdmin(config) {
       bb.on('close', async () => {
         if (tooBig)  { reject(new Error('That image is over 25 MB. Please use a smaller photo.')); return; }
         if (!buffer) { reject(new Error('No file data')); return; }
-        const preset   = imageSizePreset(imgType);
-        const resize   = {
-          width: preset.maxWidth || preset.w || (imgType === 'gallery' ? 1200 : 1920),
-          withoutEnlargement: true,
-        };
-        if (preset.maxHeight || preset.h) resize.height = preset.maxHeight || preset.h;
-        if (preset.fit) resize.fit = preset.fit;
-        if (preset.position) resize.position = preset.position;
+        // Each field sends its own preset name; resizeOptions() is the same
+        // function presetTarget() describes to the editor, so what the admin
+        // says a slot becomes is what it becomes.
+        const resize   = resizeOptions(IMAGE_SIZES, imgType);
         const stamp    = Date.now();
         const outName  = stamp + '-' + sanitize(origName) + '.webp';
         const outPath  = path.join(UPLOADS, outName);
@@ -1395,7 +1390,7 @@ export function startAdmin(config) {
           developerName:    config.developerName,
           engineVersion:    ENGINE_VERSION,
           whatsNew:         whatsNew(),
-          imageSizes:       IMAGE_SIZES,
+          imageSizes:       publicImageSizes(IMAGE_SIZES),
           startScreenIntro: config.startScreenIntro || 'Pick a page from the left, type in the search box to find any setting, or jump straight to a common task:',
           startScreenNote:  config.startScreenNote  || 'Fields are listed top-to-bottom in the same order they appear on the website.<br>Make your changes, click <strong>Save Draft</strong>, then <strong>Publish Changes</strong> when ready.',
           altPlaceholder:   config.altPlaceholder   || 'e.g. "Guests dining in the main dining room"',

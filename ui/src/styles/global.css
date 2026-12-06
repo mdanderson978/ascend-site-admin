@@ -210,6 +210,8 @@ input:focus, textarea:focus, select:focus { border-color: var(--focus) !importan
 .media-library span { display: block; padding: .3rem .1rem 0; overflow: hidden; color: var(--ink-soft); font-size: .75rem; text-overflow: ellipsis; white-space: nowrap; }
 .media-library .image-size { padding-top: .1rem; color: var(--ink); font-weight: 600; white-space: normal; line-height: 1.35; }
 .image-size { color: var(--ink-soft); font-size: .8rem; }
+/* What an image field needs (shape, minimum, crop), from its preset. */
+.image-requirement { margin: 0 0 .5rem; color: var(--ink); font-size: .9rem; font-weight: 600; line-height: 1.4; }
 .image-size.is-small { color: var(--danger); }
 .image-preview__actions .image-size { margin-right: auto; }
 .image-preview__actions .image-size ~ .danger { margin-left: 0; }

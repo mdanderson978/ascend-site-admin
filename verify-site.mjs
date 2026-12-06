@@ -4,6 +4,7 @@ import { startAdmin } from './index.mjs';
 import matter from './safe-matter.mjs';
 import { defaultRegistry, loadLayout, mediaResolver, renderLayout } from './elements/index.mjs';
 import { readManifest } from './media.mjs';
+import { checkImagePresets } from './image-presets.mjs';
 
 const ENGINE_VERSION = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.url), 'utf8')).version;
 
@@ -75,6 +76,13 @@ export async function verifySite(config, { root, port = 4399 } = {}) {
   const resolvedRoot = path.resolve(root || config.root || '.');
   const warnings = [];
   checkPin(resolvedRoot, warnings);
+  // Every image field must be cropped to its own slot's preset. A field
+  // naming an undefined preset is silently cropped to gallery: fail. A field
+  // on a built-in default, or a preset whose minimum lets photos skip the
+  // crop, is reported for the developer to check against the slot.
+  const presets = checkImagePresets(config);
+  assert(presets.errors.length === 0, presets.errors.join('\n'));
+  warnings.push(...presets.warnings);
   const layouts = await checkLayouts(resolvedRoot, warnings);
   const server = startAdmin({
     ...config,
