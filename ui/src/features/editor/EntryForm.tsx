@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import type { AdminConfig, BlockPreviews, BlockValue, ContentData, ContentValue, EntryResponse, FieldConfig } from '../../api/types';
-import { ImageField, ImagesField, ListField, PdfField, PdfsField } from './MediaFields';
+import { ImageField, ImagesField, ListField, PdfField, PdfsField, presetForField } from './MediaFields';
 import { MarkdownEditor } from './MarkdownEditor';
 import { IdentityCard } from './IdentityCard';
 import { BlocksField } from './BlocksField';
@@ -73,8 +73,8 @@ export function Field({ field, value, body, preview, config, entryKey, allData, 
   }
   else if (type === 'text' || type === 'textarea') control = <textarea id={id} rows={4} value={typeof value === 'string' ? value : ''} onChange={event => onChange(event.target.value)} aria-invalid={Boolean(error)} />;
   else if (type === 'markdown') control = <MarkdownEditor value={body} onChange={onBodyChange} config={config} pageKey={entryKey} data={allData} onNotice={onNotice} />;
-  else if (type === 'image') control = <ImageField field={field} value={value} onChange={onChange} onNotice={onNotice} preview={typeof preview === 'string' ? preview : undefined} preset={config.imageSizes[field.size || field.imageType || 'hero']} />;
-  else if (type === 'images') control = <ImagesField field={field} value={value} onChange={onChange} onNotice={onNotice} previews={Array.isArray(preview) ? (preview as Array<string | null>) : []} preset={config.imageSizes[field.size || field.imageType || 'gallery']} />;
+  else if (type === 'image') control = <ImageField field={field} value={value} onChange={onChange} onNotice={onNotice} preview={typeof preview === 'string' ? preview : undefined} preset={presetForField(config.imageSizes, field)} />;
+  else if (type === 'images') control = <ImagesField field={field} value={value} onChange={onChange} onNotice={onNotice} previews={Array.isArray(preview) ? (preview as Array<string | null>) : []} preset={presetForField(config.imageSizes, field)} />;
   else if (type === 'list') control = <ListField value={value} onChange={onChange} />;
   else if (type === 'pdf') control = <PdfField field={field} value={value} onChange={onChange} onNotice={onNotice} />;
   else if (type === 'pdfs') control = <PdfsField field={field} value={value} onChange={onChange} onNotice={onNotice} />;

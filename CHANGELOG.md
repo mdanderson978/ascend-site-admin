@@ -1,5 +1,45 @@
 # Changelog
 
+## 2.24.0 - 2026-12-06
+
+### New: every image field says the shape it needs
+
+Uploads have always been cropped to their field's preset (`imageSizes`,
+sharp fit cover) to enforce each slot's dimensions, but the admin only
+mentioned a preset in its "too small" error, so editors had no way to know
+a slot's shape before uploading. Now:
+
+- Every `image`/`images` field, and the photo picker, shows a line such as
+  "📐 Shape: 3:2 landscape · at least 1920 × 1280 px · other shapes are
+  cropped to fit" (a `fit: 'inside'` preset says "Any shape").
+- After an upload of a different shape, the notice says it was cropped
+  ("It was 4:3 landscape, so it was cropped to A4 portrait...").
+- An existing photo that isn't the slot's shape is flagged next to its size
+  ("not this spot's shape (needs 3:2 landscape)"), in the picker too.
+  Reusing it is still allowed.
+- A4/A5/A6 is a named shape (1:√2).
+
+The wording is computed by the server from the same resize options the
+upload uses (new `image-presets.mjs`, sent as `imageSizes[name].target` in
+`/api/config`), so what the admin says can't drift from what it crops to.
+The UI now resolves a field's preset exactly as the server does, including
+falling back to `gallery` for an undefined name. Crop behaviour itself is
+unchanged.
+
+### New: preset checks in `verifySite` and at startup
+
+So that no field is quietly cropped to the wrong preset:
+
+- A field whose `size` names a preset the site doesn't define (it would be
+  cropped to `gallery`) now **fails `verifySite`**, and is logged at startup.
+- `verifySite` warns about every field that relies on the built-in `hero`
+  (1920x600) or `gallery` (1200x400) default instead of a site preset of its
+  own, and about a cropping preset whose `w`/`h` minimum is below its
+  `maxWidth`/`maxHeight` (photos in between keep their own shape, because
+  the engine never enlarges).
+
+Fields inside `blocks` and dynamic collections are included.
+
 ## 2.23.0 - 2026-11-29
 
 ### New: `newLinksFirst` for sidebar sections

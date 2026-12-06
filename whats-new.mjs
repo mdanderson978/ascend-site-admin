@@ -15,6 +15,10 @@
 //   who skips several versions isn't buried.
 export const WHATS_NEW = [
   {
+    version: '2.24.0',
+    text: "Each picture spot now tells you the shape and size it needs, for example \"3:2 landscape, at least 1920 × 1280 px\". A photo of a different shape is trimmed to fit, and you'll be told when that happens, so check the preview.",
+  },
+  {
     version: '2.21.0',
     requires: 'deployStatus',
     text: "If a publish is going to take longer than usual, or something goes wrong, the Publish button now tells you. While it's working there's no need to publish again.",

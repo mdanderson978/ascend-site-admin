@@ -23,12 +23,15 @@ async function imageDimensions(file: File): Promise<{ width: number; height: num
 // ImageField's and ImagesField's drop zones, MarkdownEditor's drop-to-insert)
 // so all of them get identical size-limit / minimum-dimension checks and
 // identical error copy instead of drifting apart.
-async function validateImage(file: File, preset: ImagePreset | undefined): Promise<void> {
+// Returns the photo's size (null if it couldn't be read here) so the caller
+// can tell the editor when the upload was cropped to the slot's shape.
+async function validateImage(file: File, preset: ImagePreset | undefined): Promise<Size | null> {
   if (file.size > 25 * 1024 * 1024) throw new Error('That image is over 25 MB. Please use a smaller photo.');
-  if (preset?.w || preset?.h) {
-    const dimensions = await imageDimensions(file);
-    if ((preset.w && dimensions.width < preset.w) || (preset.h && dimensions.height < preset.h)) throw new Error(`That photo is too small. Please choose one ${preset.label || `at least ${preset.w || 0} × ${preset.h || 0} px`}.`);
-  }
+  let dimensions: Size | null = null;
+  try { dimensions = await imageDimensions(file); }
+  catch (error) { if (preset?.w || preset?.h) throw error; }
+  if (dimensions && preset && isTooSmall(dimensions, preset)) throw new Error(`That photo is too small. Please choose one ${preset.label || `at least ${preset.w || 0} × ${preset.h || 0} px`}.`);
+  return dimensions;
 }
 
 // The real pixel size of a photo, shown in the picker and under the chosen
@@ -36,19 +39,69 @@ async function validateImage(file: File, preset: ImagePreset | undefined): Promi
 // shaped one before using it. Previews are the original files, so the
 // browser's natural size is the true size.
 type Size = { width: number; height: number };
-const SHAPES: Array<[number, string]> = [[16 / 9, '16:9'], [3 / 2, '3:2'], [4 / 3, '4:3'], [1, 'square'], [3 / 4, '3:4 portrait'], [2 / 3, '2:3 portrait'], [9 / 16, '9:16 portrait'], [2, '2:1 wide'], [3, '3:1 wide']];
+const SHAPES: Array<[number, string]> = [[16 / 9, '16:9'], [3 / 2, '3:2'], [4 / 3, '4:3'], [1, 'square'], [3 / 4, '3:4 portrait'], [2 / 3, '2:3 portrait'], [9 / 16, '9:16 portrait'], [2, '2:1 wide'], [3, '3:1 wide'], [Math.SQRT1_2, 'A4 portrait'], [Math.SQRT2, 'A4 landscape']];
+// Within 3% counts as the same shape: rounding in exports and crops.
+const SAME_SHAPE = 0.03;
+const knownShape = (ratio: number) => SHAPES.find(([r]) => Math.abs(ratio / r - 1) < SAME_SHAPE)?.[1];
 export function describeSize({ width, height }: Size): string {
   const ratio = width / height;
-  const shape = SHAPES.find(([r]) => Math.abs(ratio / r - 1) < 0.03)?.[1] ?? (ratio > 1 ? 'landscape' : 'portrait');
+  const shape = knownShape(ratio) ?? (ratio > 1 ? 'landscape' : 'portrait');
   return `${width} × ${height} px · ${shape}`;
 }
+// A shape in words for telling an editor what a slot needs: "3:2 landscape",
+// "A4 portrait (also A5, A6)", "square", or the ratio when it has no name.
+export function shapeName(width: number, height: number): string {
+  const ratio = width / height;
+  const known = knownShape(ratio);
+  if (known === 'A4 portrait' || known === 'A4 landscape') return `${known} (also A5, A6)`;
+  if (known) return /^\d+:\d+$/.test(known) ? `${known} landscape` : known;
+  const round = (n: number) => String(Math.round(n * 100) / 100);
+  return ratio > 1 ? `${round(ratio)}:1 landscape` : `1:${round(1 / ratio)} portrait`;
+}
 export const isTooSmall = ({ width, height }: Size, preset?: ImagePreset) => Boolean((preset?.w && width < preset.w) || (preset?.h && height < preset.h));
+
+// The preset an image field's uploads use, resolved exactly as the server
+// does (image-presets.mjs): its own `size`, else hero for one image or
+// gallery for a list, and gallery for a name the site doesn't define.
+export function presetForField(sizes: Record<string, ImagePreset> | undefined, field: FieldConfig): ImagePreset | undefined {
+  const name = field.size || field.imageType || (field.type === 'images' ? 'gallery' : 'hero');
+  return sizes?.[name] ?? sizes?.gallery;
+}
+
+// True when a photo is not the shape this slot crops to.
+export function isWrongShape({ width, height }: Size, preset?: ImagePreset): boolean {
+  const t = preset?.target;
+  if (!t?.crops || !t.height) return false;
+  return Math.abs((width / height) / (t.width / t.height) - 1) >= SAME_SHAPE;
+}
+
+// The line under an image field saying what it needs, from the server's own
+// description of the preset (so it can't disagree with the crop).
+export function describeRequirement(preset?: ImagePreset): string | null {
+  const t = preset?.target;
+  if (!t) return null;
+  const min = preset?.w || preset?.h ? `at least ${preset.w || 0} × ${preset.h || 0} px` : '';
+  if (t.crops && t.height) return [`Shape: ${shapeName(t.width, t.height)}`, min, 'other shapes are cropped to fit'].filter(Boolean).join(' · ');
+  return ['Any shape', min].filter(Boolean).join(' · ');
+}
+
+function cropNote(size: Size | null, preset?: ImagePreset): string {
+  const t = preset?.target;
+  if (!size || !t?.height || !isWrongShape(size, preset)) return '';
+  return ` It was ${shapeName(size.width, size.height)}, so it was cropped to ${shapeName(t.width, t.height)} to fit this spot. Check the preview.`;
+}
+
+function Requirement({ preset }: { preset?: ImagePreset }) {
+  const text = describeRequirement(preset);
+  return text ? <p className="image-requirement">📐 {text}</p> : null;
+}
 const naturalSize = (img: HTMLImageElement): Size | null => img.naturalWidth ? { width: img.naturalWidth, height: img.naturalHeight } : null;
 
 function ImageSize({ size, preset }: { size: Size | null; preset?: ImagePreset }) {
   if (!size) return null;
   const small = isTooSmall(size, preset);
-  return <span className={`image-size${small ? ' is-small' : ''}`}>{describeSize(size)}{small && ` · too small (needs ${preset?.label || `${preset?.w || 0} × ${preset?.h || 0} px`})`}</span>;
+  const wrongShape = isWrongShape(size, preset) && preset?.target?.height;
+  return <span className={`image-size${small || wrongShape ? ' is-small' : ''}`}>{describeSize(size)}{small && ` · too small (needs ${preset?.label || `${preset?.w || 0} × ${preset?.h || 0} px`})`}{wrongShape && ` · not this spot's shape (needs ${shapeName(preset.target!.width, preset.target!.height!)})`}</span>;
 }
 
 export function useImageUpload(imageType: string, preset: ImagePreset | undefined, onNotice: SharedProps['onNotice'], onUploaded: (file: UploadImage) => void) {
@@ -56,10 +109,11 @@ export function useImageUpload(imageType: string, preset: ImagePreset | undefine
   const upload = async (file?: File) => {
     if (!file) return;
     try {
-      await validateImage(file, preset);
+      const size = await validateImage(file, preset);
       setProgress(0);
       const uploaded = await api.uploadImage(file, imageType, setProgress);
-      onUploaded(uploaded); onNotice('Photo uploaded and ready to save.', 'success');
+      const cropped = cropNote(size, preset);
+      onUploaded(uploaded); onNotice(cropped ? `Photo uploaded.${cropped}` : 'Photo uploaded and ready to save.', cropped ? 'info' : 'success');
     } catch (error) { onNotice((error as Error).message, 'error'); }
     finally { setProgress(null); }
   };
@@ -79,6 +133,7 @@ export function MediaPicker({ open, imageType, preset, onClose, onPick, onNotice
   const { upload, progress } = useImageUpload(imageType, preset, onNotice, file => { onPick(file); onClose(); });
   return <Dialog open={open} title="Choose a photo" onClose={onClose} actions={<><input ref={input} hidden type="file" accept="image/*" onChange={event => upload(event.target.files?.[0])} /><button className="button button--primary" onClick={() => input.current?.click()}>{progress === null ? 'Upload new photo' : `Uploading ${progress}%`}</button><button className="button button--quiet" onClick={onClose}>Cancel</button></>}>
     <p className="dialog-copy">Reuse a recent photo, or upload a JPG, PNG or WebP image.</p>
+    <Requirement preset={preset} />
     <div className="media-library">{loading ? <div className="loading-line">Loading photos…</div> : files.length ? files.map(file => <button key={file.path} onClick={() => { onPick(file); onClose(); }}><img src={file.preview} alt="" onLoad={event => { const size = naturalSize(event.currentTarget); setSizes(current => ({ ...current, [file.path]: size })); }} /><span>{file.name}</span><ImageSize size={sizes[file.path] ?? null} preset={preset} /></button>) : <div className="empty-small">No uploaded photos yet.</div>}</div>
   </Dialog>;
 }
@@ -99,7 +154,7 @@ export function ImageField({ field, value, onChange, onNotice, preview, preset }
   const src = previewForPath(image.src) || preview;
   const imageType = field.size || field.imageType || 'hero';
   const { upload, progress } = useImageUpload(imageType, preset, onNotice, file => onChange({ src: file.path, alt: image.alt || '' }));
-  return <div
+  return <><Requirement preset={preset} /><div
     className={`image-field ${dragging ? 'is-dragging' : ''}`}
     onDragEnter={event => { event.preventDefault(); setDragging(true); }}
     onDragOver={event => event.preventDefault()}
@@ -109,7 +164,7 @@ export function ImageField({ field, value, onChange, onNotice, preview, preset }
     {image.src ? <div className="image-preview"><img key={src} src={src} alt={image.alt || ''} onLoad={event => setSize(naturalSize(event.currentTarget))} /><div className="image-preview__actions"><ImageSize size={size} preset={preset} /><button className="button button--quiet" onClick={() => setPicker(true)}>Replace photo</button><button className="icon-button danger" onClick={() => onChange(null)} aria-label={`Remove ${field.label}`}><TrashIcon /></button></div></div> : <button className="media-empty" onClick={() => setPicker(true)}><span className="media-empty__icon">＋</span><strong>{progress !== null ? `Uploading ${progress}%` : 'Add a photo'}</strong><span>Drop an image here, or click to upload or choose an existing one</span></button>}
     {image.src && <label className="subfield"><span>Image description {field.required && <em>required</em>}</span><input value={image.alt || ''} placeholder="Describe what is visible in the photo" onChange={event => onChange({ ...image, alt: event.target.value })} /></label>}
     <MediaPicker open={picker} imageType={imageType} preset={preset} onClose={() => setPicker(false)} onPick={picked => onChange({ src: picked.path, alt: image.alt || '' })} onNotice={onNotice} />
-  </div>;
+  </div></>;
 }
 
 export function ImagesField({ field, value, onChange, onNotice, previews = [], preset }: SharedProps & { previews?: Array<string | null>; preset?: ImagePreset }) {
@@ -132,19 +187,24 @@ export function ImagesField({ field, value, onChange, onNotice, previews = [], p
     setUploadingFiles(true);
     let next = images;
     let uploaded = 0;
+    const cropped: string[] = [];
     for (const file of Array.from(files)) {
       try {
-        await validateImage(file, preset);
+        const size = await validateImage(file, preset);
         const result = await api.uploadImage(file, imageType);
         next = [...next, { src: result.path, alt: '' }];
         onChange(next);
         uploaded += 1;
+        if (cropNote(size, preset)) cropped.push(file.name);
       } catch (error) { onNotice(`${file.name}: ${(error as Error).message}`, 'error'); }
     }
     setUploadingFiles(false);
-    if (uploaded) onNotice(`${uploaded} photo${uploaded === 1 ? '' : 's'} uploaded — describe each one under its picture.`, 'success');
+    const t = preset?.target;
+    const cropText = cropped.length && t?.height ? ` ${cropped.join(', ')} ${cropped.length === 1 ? 'was' : 'were'} a different shape, so ${cropped.length === 1 ? 'it was' : 'they were'} cropped to ${shapeName(t.width, t.height)} to fit this spot. Check the preview.` : '';
+    if (uploaded) onNotice(`${uploaded} photo${uploaded === 1 ? '' : 's'} uploaded — describe each one under its picture.${cropText}`, cropText ? 'info' : 'success');
   };
   return <div className="gallery-field">
+    <Requirement preset={preset} />
     <div className="gallery-list">{images.map((image, index) => <article key={`${image.src}-${index}`} className="gallery-card" draggable onDragStart={() => setDragged(index)} onDragOver={event => event.preventDefault()} onDrop={() => { if (dragged !== null) move(dragged, index); setDragged(null); }}>
       <div className="drag-handle" title="Drag to reorder"><GripIcon /><span className="sr-only">Drag photo {index + 1}</span></div>
       <img src={previewForPath(image.src) || previews[index] || ''} alt="" />
